@@ -1,5 +1,3 @@
-import crypto from "node:crypto"
-
 const DEFAULT_TABLE_NAME = "classtable课表"
 
 function pad2(value) {
@@ -407,48 +405,78 @@ export function convertInternalToNative(data) {
   }
 }
 
-export function convertInternalToShiguang(data) {
-  const nativeData = convertInternalToNative(data)
-  const slotMap = new Map()
-  const courses = nativeData.courses.map((course, index) => {
-    const slotKey = `${course.startTime}-${course.endTime}`
-    if (!slotMap.has(slotKey)) {
-      slotMap.set(slotKey, {
-        number: slotMap.size + 1,
-        startTime: course.startTime,
-        endTime: course.endTime
+function buildShiguangTimeSlots(courses) {
+  const boundaries = new Map()
+  for (const slot of buildNodeMapping(courses).keys()) {
+    const [startTime, endTime] = slot.split("-")
+    if (startTime >= endTime) {
+      throw new Error(`无法导出拾光课表：课程开始时间 ${startTime} 必须早于结束时间 ${endTime}`)
+    }
+    boundaries.set(startTime, (boundaries.get(startTime) ?? 0) + 1)
+    boundaries.set(endTime, (boundaries.get(endTime) ?? 0) - 1)
+  }
+
+  // 按所有课程边界拆分重叠时段，保留每门课的起止时间，跳过无人上课的间隔。
+  const times = [...boundaries.keys()].sort()
+  const timeSlots = []
+  let activeIntervals = 0
+  for (let index = 0; index < times.length - 1; index += 1) {
+    const startTime = times[index]
+    activeIntervals += boundaries.get(startTime)
+    if (activeIntervals > 0) {
+      timeSlots.push({
+        number: timeSlots.length + 1,
+        startTime,
+        endTime: times[index + 1],
+        alias: null
       })
+    }
+  }
+  return timeSlots
+}
+
+export function convertInternalToShiguang(data) {
+  const entries = collectCourseEntriesFromInternal(data)
+  const timeSlots = buildShiguangTimeSlots(entries)
+  const sectionByStartTime = new Map(timeSlots.map((slot) => [slot.startTime, slot.number]))
+  const sectionByEndTime = new Map(timeSlots.map((slot) => [slot.endTime, slot.number]))
+  const courses = entries.map((course) => {
+    let startSection = sectionByStartTime.get(course.startTime)
+    let endSection = sectionByEndTime.get(course.endTime)
+    if (startSection === undefined || endSection === undefined) {
+      const slot = timeSlots.find((slot) => slot.startTime === course.startTime && slot.endTime === course.endTime)
+      if (!slot) throw new Error(`无法导出拾光课表：${course.name} 找不到对应节次`)
+      startSection = slot.number
+      endSection = slot.number
     }
 
     return {
-      id: crypto.randomUUID(),
       name: course.name,
       teacher: course.teacher,
       position: course.location,
       day: course.day,
+      startSection,
+      endSection,
       weeks: course.weeks,
-      color: (index % 12) + 1,
-      isCustomTime: true,
-      customStartTime: course.startTime,
-      customEndTime: course.endTime
+      isCustomTime: false,
+      customStartTime: null,
+      customEndTime: null,
+      color: null,
+      remark: null,
+      credit: null
     }
   })
 
-  const timeSlots = Array.from(slotMap.values()).sort((left, right) => left.number - right.number)
-
   return {
-    tableName: nativeData.tableName,
-    nickname: nativeData.nickname,
-    signature: nativeData.signature,
-    updateTime: nativeData.updateTime,
     courses,
     timeSlots,
     config: {
-      semesterStartDate: nativeData.semesterStart,
-      semesterTotalWeeks: nativeData.maxWeek,
+      semesterStartDate: normalizeDateString(data.startDate),
+      semesterTotalWeeks: Number(data.maxWeek) || calculateMaxWeek(entries),
       defaultClassDuration: 45,
       defaultBreakDuration: 10,
       firstDayOfWeek: 1
-    }
+    },
+    comboSchedule: null
   }
 }
