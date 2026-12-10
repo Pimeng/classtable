@@ -142,45 +142,39 @@ export class classtableQuery extends plugin {
 
       const normalizeText = (text) => String(text || '').trim()
 
-      // 按“课程名+教师+教室”合并同一天内相同课程，时间取最早开始到最晚结束
-      const mergedMap = new Map()
+      // 只合并真正连堂的同名课：必须与上一条在时间上相接（间隔不超过一个课间），
+      // 中间隔着其他课、或相隔很久的同名课要分开显示。旧逻辑按课程名全天合并、
+      // 时间取最早到最晚，会把如 07:15 与 09:25 的两节英语显示成
+      // “07:15 - 10:05（第1、4节）”这种跨节假长课。
+      const mergedClasses = []
       for (const cls of dayClasses) {
-        const courseName = normalizeText(cls.courseName)
-        const teacher = normalizeText(cls.teacher)
-        const room = normalizeText(cls.room)
-        const mergeKey = `${courseName}__${teacher}__${room}`
+        const startMin = parseMinutes(cls.startTime)
+        const endMin = parseMinutes(cls.endTime)
+        const prev = mergedClasses[mergedClasses.length - 1]
+        const sameCourse = prev
+          && normalizeText(prev.courseName) === normalizeText(cls.courseName)
+          && normalizeText(prev.teacher) === normalizeText(cls.teacher)
+          && normalizeText(prev.room) === normalizeText(cls.room)
 
-        if (!mergedMap.has(mergeKey)) {
-          mergedMap.set(mergeKey, {
-            ...cls,
-            nodeList: [cls.node],
-            firstNode: cls.node,
-            startMin: parseMinutes(cls.startTime),
-            endMin: parseMinutes(cls.endTime)
-          })
+        if (sameCourse && startMin - prev.endMin <= 15) {
+          if (endMin > prev.endMin) {
+            prev.endMin = endMin
+            prev.endTime = cls.endTime
+          }
+          prev.nodeList.push(cls.node)
           continue
         }
 
-        const merged = mergedMap.get(mergeKey)
-        const startMin = parseMinutes(cls.startTime)
-        const endMin = parseMinutes(cls.endTime)
-
-        if (startMin < merged.startMin) {
-          merged.startMin = startMin
-          merged.startTime = cls.startTime
-        }
-        if (endMin > merged.endMin) {
-          merged.endMin = endMin
-          merged.endTime = cls.endTime
-        }
-
-        if (cls.node < merged.firstNode) {
-          merged.firstNode = cls.node
-        }
-        merged.nodeList.push(cls.node)
+        mergedClasses.push({
+          ...cls,
+          nodeList: [cls.node],
+          firstNode: cls.node,
+          startMin,
+          endMin
+        })
       }
 
-      const mergedClasses = Array.from(mergedMap.values()).sort((a, b) => {
+      mergedClasses.sort((a, b) => {
         if (a.startMin !== b.startMin) return a.startMin - b.startMin
         return a.firstNode - b.firstNode
       })
