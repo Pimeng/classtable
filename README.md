@@ -55,6 +55,14 @@ git clone --depth=1 https://github.com/Pimeng/classtable.git ./plugins/classtabl
 
 文件导出之后发给Bot即可（
 
+### 导出到拾光课程表
+
+1. 发送 `#导出课表 拾光`，保存 Bot 发来的 `.json` 文件。群聊里需要先发送 `#确认导出课表`。
+2. 打开拾光课程表 App，进入「我的」→「课表导入/导出」→「课程文件导入」。
+3. 选择目标课表，再从文件选择器中打开刚才保存的 `.json` 文件。
+
+导出文件遵循 ShiGuangSchedule 官方单课表 JSON 导入格式，包含 `courses`（课程）、`timeSlots`（节次作息）、`config`（学期与作息设置）和 `comboSchedule`（组合作息，单课表导出时为 `null`）。
+
 ## 适配器兼容
 
 插件同时支持两类后端，用户标识与头像来源完全不同，`utils/identity.js` 负责抹平差异：

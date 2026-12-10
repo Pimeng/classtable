@@ -32,7 +32,7 @@ export class classtableHelp extends plugin {
     msg.push([
       "导出课表：",
       "- `#导出课表`：导出插件标准格式 JSON",
-      "- `#导出课表 拾光`：导出拾光格式 JSON",
+      "- `#导出课表 拾光`：导出可在拾光课程表 App 中导入的官方格式 JSON",
       "- 群聊中需要再发送 `#确认导出课表`，或用 `#取消导出课表` 终止"
     ].join("\n"))
 
