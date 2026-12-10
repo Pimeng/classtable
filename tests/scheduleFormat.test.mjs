@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict"
 import {
+  collectCourseEntriesFromInternal,
   convertInternalToShiguang,
   convertNativeToInternal,
   convertShiguangToInternal,
@@ -210,6 +211,29 @@ assert.throws(() => convertShiguangToInternal({ courses: [], timeSlots: TIME_SLO
     })
     assert.throws(() => convertInternalToShiguang(original), /必须早于结束时间/)
   }
+}
+
+// 7. 导出收集不得合并同名课：背靠背的两节、被午休隔开的两节都要原样保留
+{
+  const internal = convertNativeToInternal({
+    semesterStart: "2026-08-31",
+    maxWeek: 20,
+    courses: [
+      { name: "英语", day: 2, startTime: "07:15", endTime: "07:40", weeks: [1, 2] },
+      { name: "英语", day: 2, startTime: "07:40", endTime: "08:20", weeks: [1, 2] },
+      { name: "语文", day: 2, startTime: "11:05", endTime: "11:45", weeks: [1, 2] },
+      { name: "语文", day: 2, startTime: "14:40", endTime: "15:20", weeks: [1, 2] }
+    ]
+  })
+  const entries = collectCourseEntriesFromInternal(internal)
+  assert.equal(entries.length, 4, "同名课不得被合并")
+  assert.deepEqual(
+    entries.map((c) => `${c.name}|${c.startTime}-${c.endTime}`).sort(),
+    ["英语|07:15-07:40", "英语|07:40-08:20", "语文|11:05-11:45", "语文|14:40-15:20"].sort(),
+    "每节课的起止时间应与源数据一致"
+  )
+  const exported = convertInternalToShiguang(internal)
+  assert.equal(exported.courses.length, 4, "拾光导出的课数应与源数据一致")
 }
 
 console.log("scheduleFormat.js: 全部断言通过")
